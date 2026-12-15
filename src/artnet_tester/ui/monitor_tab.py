@@ -1,4 +1,8 @@
-"""Monitor tab: 512-channel view of one universe with direct editing."""
+"""DMX monitor: 512-channel view of one universe with direct editing.
+
+The grid scales with the available space so it can sit next to the
+programmer. Channels of the fixtures selected in the programmer are outlined.
+"""
 
 import tkinter as tk
 from tkinter import messagebox, ttk
@@ -8,9 +12,8 @@ from .widgets import parse_int
 
 COLUMNS = 32
 ROWS = DMX_CHANNELS // COLUMNS
-CELL_W = 36
-CELL_H = 30
 PAD = 2
+SELECTED_FIXTURE_OUTLINE = "#4fc3f7"
 FIXTURE_COLORS = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2",
                   "#edc948", "#b07aa1", "#ff9da7", "#9c755f", "#bab0ac"]
 
@@ -24,6 +27,9 @@ class MonitorTab(ttk.Frame):
         self._patch_map = {}  # channel -> (fixture, channel_def, color)
         self.selection = set()
         self._anchor = None
+        self._fixture_cells = set()
+        self.cw, self.ch = 30.0, 22.0
+        self._layout_job = None
 
         top = ttk.Frame(self, padding=4)
         top.pack(fill="x")
@@ -47,18 +53,20 @@ class MonitorTab(ttk.Frame):
         ttk.Separator(top, orient="vertical").pack(side="left", fill="y", padx=8)
         ttk.Button(top, text="All Full", command=lambda: self.fill(255)).pack(side="left")
         ttk.Button(top, text="All Zero", command=lambda: self.fill(0)).pack(side="left", padx=2)
+        self.follow_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(top, text="選択灯体の Universe に追従",
+                        variable=self.follow_var).pack(side="left", padx=(12, 0))
 
         self.info_var = tk.StringVar(
             value="ドラッグで選択 / ホイールで増減 / ダブルクリックで 0⇔255"
         )
         ttk.Label(self, textvariable=self.info_var, padding=(6, 0)).pack(fill="x")
 
-        width = COLUMNS * CELL_W + PAD * 2
-        height = ROWS * CELL_H + PAD * 2
-        self.canvas = tk.Canvas(self, width=width, height=height, bg="#1e1e1e",
+        self.canvas = tk.Canvas(self, width=COLUMNS * 30, height=ROWS * 14, bg="#1e1e1e",
                                 highlightthickness=0)
-        self.canvas.pack(padx=6, pady=6, anchor="nw")
+        self.canvas.pack(padx=6, pady=(2, 6), fill="both", expand=True)
         self._build_cells()
+        self.canvas.bind("<Configure>", self._schedule_layout)
 
         self.canvas.bind("<Motion>", self._hover)
         self.canvas.bind("<Leave>", lambda _: self._show_info(None))
@@ -72,24 +80,43 @@ class MonitorTab(ttk.Frame):
     def _build_cells(self):
         self.rects, self.bars, self.num_texts, self.val_texts = [], [], [], []
         for index in range(DMX_CHANNELS):
-            row, col = divmod(index, COLUMNS)
-            x0 = PAD + col * CELL_W
-            y0 = PAD + row * CELL_H
             self.rects.append(self.canvas.create_rectangle(
-                x0 + 1, y0 + 1, x0 + CELL_W - 1, y0 + CELL_H - 1,
-                fill="#2a2a2a", outline="#3a3a3a"))
-            self.bars.append(self.canvas.create_rectangle(
-                x0 + 1, y0 + 1, x0 + CELL_W - 1, y0 + 4, fill="", outline=""))
+                0, 0, 0, 0, fill="#2a2a2a", outline="#3a3a3a"))
+            self.bars.append(self.canvas.create_rectangle(0, 0, 0, 0, fill="", outline=""))
             self.num_texts.append(self.canvas.create_text(
-                x0 + 3, y0 + 5, text=str(index + 1), anchor="nw",
-                fill="#8a8a8a", font=("", 7)))
+                0, 0, text=str(index + 1), anchor="nw", fill="#8a8a8a", font=("", 7)))
             self.val_texts.append(self.canvas.create_text(
-                x0 + CELL_W - 3, y0 + CELL_H - 3, text="0", anchor="se",
-                fill="#dddddd", font=("Consolas", 9)))
+                0, 0, text="0", anchor="se", fill="#777777", font=("Consolas", 9)))
+
+    def _schedule_layout(self, _=None):
+        if self._layout_job is not None:
+            self.after_cancel(self._layout_job)
+        self._layout_job = self.after(30, self._layout)
+
+    def _layout(self):
+        self._layout_job = None
+        width = max(COLUMNS * 12, self.canvas.winfo_width())
+        height = max(ROWS * 10, self.canvas.winfo_height())
+        self.cw = (width - PAD * 2) / COLUMNS
+        self.ch = (height - PAD * 2) / ROWS
+        show_numbers = self.ch >= 15 and self.cw >= 26
+        value_font = ("Consolas", max(6, min(10, int(min(self.ch * 0.45, self.cw / 3)))))
+        bar = max(2, min(4, int(self.ch / 6)))
+        for i in range(DMX_CHANNELS):
+            row, col = divmod(i, COLUMNS)
+            x0, y0 = PAD + col * self.cw, PAD + row * self.ch
+            x1, y1 = x0 + self.cw, y0 + self.ch
+            self.canvas.coords(self.rects[i], x0 + 1, y0 + 1, x1 - 1, y1 - 1)
+            self.canvas.coords(self.bars[i], x0 + 1, y0 + 1, x1 - 1, y0 + 1 + bar)
+            self.canvas.coords(self.num_texts[i], x0 + 3, y0 + bar + 1)
+            self.canvas.itemconfigure(self.num_texts[i],
+                                      state="normal" if show_numbers else "hidden")
+            self.canvas.coords(self.val_texts[i], x1 - 3, y1 - 2)
+            self.canvas.itemconfigure(self.val_texts[i], font=value_font)
 
     def _cell_at(self, x, y):
-        col = int((x - PAD) // CELL_W)
-        row = int((y - PAD) // CELL_H)
+        col = int((x - PAD) // self.cw)
+        row = int((y - PAD) // self.ch)
         if 0 <= col < COLUMNS and 0 <= row < ROWS:
             return row * COLUMNS + col + 1
         return None
@@ -108,8 +135,29 @@ class MonitorTab(ttk.Frame):
         for ch in range(1, DMX_CHANNELS + 1):
             entry = self._patch_map.get(ch)
             self.canvas.itemconfigure(self.bars[ch - 1], fill=entry[2] if entry else "")
+        self.selection_changed(follow=False)
         self._last_frame = None
         self.refresh()
+
+    def selection_changed(self, follow=True):
+        """Outline the channels of the fixtures selected in the programmer."""
+        selected = self.app.selected_fixtures()
+        if follow and self.follow_var.get() and selected:
+            universe = selected[0].universe
+            if universe != self.universe:
+                self.universe_var.set(str(universe))
+                self._universe_changed()
+                return
+        self._fixture_cells = set()
+        for fixture, part in self.app.selected_targets():
+            if fixture.universe != self.universe:
+                continue
+            if part is None:
+                self._fixture_cells |= fixture.occupied()
+            else:
+                for channel in fixture.fixture_type.part_channels(part):
+                    self._fixture_cells.update(fixture.addresses(channel))
+        self._draw_selection()
 
     def refresh(self):
         frame = self.app.sender.get_universe(self.universe)
@@ -131,12 +179,13 @@ class MonitorTab(ttk.Frame):
 
     def _draw_selection(self):
         for i in range(DMX_CHANNELS):
-            selected = (i + 1) in self.selection
-            self.canvas.itemconfigure(
-                self.rects[i],
-                outline="#ffd24a" if selected else "#3a3a3a",
-                width=2 if selected else 1,
-            )
+            if (i + 1) in self.selection:
+                outline, width = "#ffd24a", 2
+            elif (i + 1) in self._fixture_cells:
+                outline, width = SELECTED_FIXTURE_OUTLINE, 2
+            else:
+                outline, width = "#3a3a3a", 1
+            self.canvas.itemconfigure(self.rects[i], outline=outline, width=width)
 
     # ----- interaction -----
 

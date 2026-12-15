@@ -10,9 +10,11 @@ from ..gdtf import load_gdtf
 from ..patterns import PatternEngine
 from ..state import TesterState, load_state_file, save_state_file
 from .dialogs import NewTypeDialog, PatchDialog
-from .fixtures_tab import FixturesTab
+from .fixture_list import FixtureList
 from .monitor_tab import MonitorTab
 from .patterns_tab import PatternsTab
+from .preview import Preview
+from .programmer import Programmer
 
 TICK_MS = 25
 UI_REFRESH_EVERY = 4  # ticks (100 ms)
@@ -26,6 +28,7 @@ class App:
         self.engine = PatternEngine(self.sender)
         self.library = {t.type_id: t for t in builtin_types()}
         self.fixtures = []
+        self.selection = []  # [(fixture, part or None)]
         self._tick_count = 0
         self._tick_job = None
 
@@ -67,14 +70,28 @@ class App:
         ttk.Button(self.pattern_buttons, text="Keep",
                    command=lambda: self.stop_pattern(restore=False)).pack(side="left", padx=(2, 0))
 
-        self.notebook = ttk.Notebook(self.root)
-        self.notebook.pack(fill="both", expand=True, padx=6, pady=6)
-        self.fixtures_tab = FixturesTab(self.notebook, self)
+        # Layout: [preview / patch list | programmer] on top,
+        # [monitor / patterns] below. Both dividers can be dragged.
+        self.vpane = ttk.PanedWindow(self.root, orient="vertical")
+        self.vpane.pack(fill="both", expand=True, padx=6, pady=(0, 4))
+        upper = ttk.PanedWindow(self.vpane, orient="horizontal")
+        self.vpane.add(upper, weight=3)
+        self.left_tabs = ttk.Notebook(upper)
+        upper.add(self.left_tabs, weight=2)
+        self.preview = Preview(self.left_tabs, self)
+        self.fixture_list = FixtureList(self.left_tabs, self)
+        self.left_tabs.add(self.preview, text="  Preview  ")
+        self.left_tabs.add(self.fixture_list, text="  Patch  ")
+        self.programmer = Programmer(upper, self)
+        upper.add(self.programmer, weight=3)
+
+        self.notebook = ttk.Notebook(self.vpane)
+        self.vpane.add(self.notebook, weight=2)
         self.monitor_tab = MonitorTab(self.notebook, self)
         self.patterns_tab = PatternsTab(self.notebook, self)
-        self.notebook.add(self.fixtures_tab, text="  Fixtures  ")
         self.notebook.add(self.monitor_tab, text="  Monitor  ")
         self.notebook.add(self.patterns_tab, text="  Patterns  ")
+        self.root.after(50, lambda: self.vpane.sashpos(0, int(self.root.winfo_height() * 0.58)))
 
         self.root.bind_all("<Escape>", lambda _: self.stop_pattern(restore=True))
         self._refresh_status()
@@ -84,10 +101,10 @@ class App:
         self._tick_count += 1
         if self._tick_count % UI_REFRESH_EVERY == 0:
             self._refresh_status()
-            current = self.notebook.index(self.notebook.select())
-            if current == 0:
-                self.fixtures_tab.refresh_values()
-            elif current == 1:
+            self.programmer.refresh_values()
+            if self.left_tabs.index(self.left_tabs.select()) == 0:
+                self.preview.refresh()
+            if self.notebook.index(self.notebook.select()) == 0:
                 self.monitor_tab.refresh()
         self._tick_job = self.root.after(TICK_MS, self._tick)
 
@@ -115,8 +132,13 @@ class App:
     def refresh_all(self, select=None):
         for fixture in self.fixtures:
             self.sender.ensure_universe(fixture.universe)
-        self.fixtures_tab.refresh_patch(select=select)
+        if select is not None:
+            self.selection = [(f, None) for f in select]
+        self.preview.place_unplaced()
+        self.preview.redraw()
         self.monitor_tab.rebuild_patch_map()
+        self.fixture_list.refresh()
+        self.set_selection(self.selected_targets())
         self._refresh_status()
 
     # ----- output -----
@@ -134,12 +156,14 @@ class App:
 
     def blackout(self):
         self.engine.stop(restore=False)
+        self.programmer.cancel_highlight(restore=False)
         self.sender.blackout()
         self._refresh_status()
 
     # ----- patterns -----
 
     def start_pattern(self, pattern):
+        self.programmer.cancel_highlight(restore=True)
         self.engine.start(pattern)
         self._refresh_status()
 
@@ -147,6 +171,32 @@ class App:
         if self.engine.running:
             self.engine.stop(restore=restore)
             self._refresh_status()
+
+    # ----- selection -----
+
+    def selected_targets(self):
+        """[(fixture, part)] - part is a cell name, or None for the whole fixture."""
+        alive = set(self.fixtures)
+        return [(f, p) for f, p in self.selection if f in alive]
+
+    def selected_fixtures(self):
+        result = []
+        for fixture, _ in self.selected_targets():
+            if fixture not in result:
+                result.append(fixture)
+        return result
+
+    def set_selection(self, targets, source=None):
+        unique = []
+        for target in targets:
+            if target not in unique:
+                unique.append(target)
+        self.selection = unique
+        if source != "list":
+            self.fixture_list.show_selection(self.selected_fixtures())
+        self.preview.redraw_selection()
+        self.programmer.selection_changed()
+        self.monitor_tab.selection_changed()
 
     # ----- patch -----
 
@@ -175,7 +225,7 @@ class App:
             self.refresh_all(select=result)
 
     def edit_fixture(self):
-        selected = self.fixtures_tab.selected_fixtures()
+        selected = self.selected_fixtures()
         if len(selected) != 1:
             messagebox.showinfo("Edit Fixture", "編集する灯体を1台だけ選択してください。")
             return
@@ -188,7 +238,7 @@ class App:
             self.refresh_all(select=[fixture])
 
     def delete_fixtures(self):
-        selected = self.fixtures_tab.selected_fixtures()
+        selected = self.selected_fixtures()
         if not selected:
             return
         if not messagebox.askyesno("Delete", f"{len(selected)} 台の灯体をパッチから削除しますか？\n"
@@ -253,6 +303,8 @@ class App:
             return
 
         self.engine.stop(restore=False)
+        self.programmer.cancel_highlight(restore=False)
+        self.preview._fitted = False
         self.library = {t.type_id: t for t in builtin_types()}
         for fixture_type in state.fixture_types:
             self.library[fixture_type.type_id] = fixture_type

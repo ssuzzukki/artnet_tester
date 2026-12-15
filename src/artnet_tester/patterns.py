@@ -9,8 +9,7 @@ import math
 import time
 
 from .fixture import (
-    COLORS,
-    color_values,
+    color_steps,
     has_intensity,
     highlight_values,
     intensity_values,
@@ -83,31 +82,45 @@ class FixtureChase(Pattern):
         return f"{self.label}: {self.fixtures[self.current].name}"
 
 
-class ColorCycle(Pattern):
-    label = "Color Cycle"
+class ColorStep(Pattern):
+    """Show each color source of every fixture in turn.
 
-    def __init__(self, fixtures, colors=("Red", "Green", "Blue", "White"), interval=1.0):
-        self.fixtures = list(fixtures)
-        self.colors = [c for c in colors if c in COLORS] or ["White"]
+    Mixing fixtures step through their emitters (R, G, B, W, A, UV ...),
+    wheel fixtures step through the slots of their color wheel (GDTF).
+    """
+
+    label = "Color Step"
+
+    def __init__(self, fixtures, interval=1.0):
         self.interval = max(0.05, interval)
+        self.plan = []
+        for fixture in fixtures:
+            steps = color_steps(fixture.fixture_type)
+            if steps:
+                self.plan.append((fixture, steps))
+        if not self.plan:
+            raise ValueError("色を変えられる灯体 (RGB/CMY やカラーホイール) がありません。")
         self.current = None
+        self.text = ""
 
     def apply(self, sender, elapsed):
-        index = int(elapsed / self.interval) % len(self.colors)
+        index = int(elapsed / self.interval)
         if index == self.current:
             return
-        color = self.colors[index]
-        for fixture in self.fixtures:
-            values = color_values(fixture.fixture_type, color)
+        labels = []
+        for fixture, steps in self.plan:
+            label, values = steps[index % len(steps)]
+            values = dict(values)
             if has_intensity(fixture.fixture_type):
                 values.update(intensity_values(fixture.fixture_type, 1.0))
             fixture.write_values(sender, values)
+            if label not in labels:
+                labels.append(label)
         self.current = index
+        self.text = " / ".join(labels[:3])
 
     def describe(self):
-        if self.current is None:
-            return self.label
-        return f"{self.label}: {self.colors[self.current]}"
+        return f"{self.label}: {self.text}" if self.text else self.label
 
 
 class DimmerFade(Pattern):

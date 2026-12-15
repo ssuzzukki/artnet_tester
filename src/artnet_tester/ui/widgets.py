@@ -48,3 +48,36 @@ class HScrollFrame(ttk.Frame):
             child.destroy()
         self.canvas.xview_moveto(0)
         self.canvas.yview_moveto(0)
+
+
+class VScrollFrame(ttk.Frame):
+    """A frame whose `inner` child scrolls vertically (mouse wheel while hovered)."""
+
+    def __init__(self, parent, width=None, **kwargs):
+        super().__init__(parent, **kwargs)
+        self.canvas = tk.Canvas(self, highlightthickness=0, width=width or 200)
+        bar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.inner = ttk.Frame(self.canvas)
+        self._window = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
+        self.inner.bind("<Configure>", self._update_region)
+        self.canvas.bind("<Configure>", self._fit_width)
+        self.bind("<Enter>", lambda _: self.bind_all("<MouseWheel>", self._wheel))
+        self.bind("<Leave>", lambda _: self.unbind_all("<MouseWheel>"))
+
+    def _update_region(self, _=None):
+        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+
+    def _fit_width(self, event):
+        self.canvas.itemconfigure(self._window, width=event.width)
+
+    def _wheel(self, event):
+        if self.inner.winfo_reqheight() > self.canvas.winfo_height():
+            self.canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+
+    def clear(self):
+        for child in self.inner.winfo_children():
+            child.destroy()
+        self.canvas.yview_moveto(0)

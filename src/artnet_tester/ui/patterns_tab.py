@@ -4,8 +4,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from ..artnet import DMX_CHANNELS, MAX_UNIVERSE
-from ..fixture import COLORS
-from ..patterns import ChannelChase, ColorCycle, DimmerFade, FixtureChase, PanTiltSweep
+from ..patterns import ChannelChase, ColorStep, DimmerFade, FixtureChase, PanTiltSweep
 from .widgets import parse_float, parse_int
 
 
@@ -45,14 +44,9 @@ class PatternsTab(ttk.Frame):
         self.fc_interval = field(cell, "間隔[s]", "1.0")
         start_button(0, self.start_fixture_chase)
 
-        cell = row(1, "Color Cycle", "色を順番に表示")
+        cell = row(1, "Color Step", "各色 LED (R/G/B/W…) やカラーホイールのスロットを順に表示")
         self.cc_interval = field(cell, "間隔[s]", "1.0")
-        self.cc_colors = {}
-        for name in COLORS:
-            var = tk.BooleanVar(value=name in ("Red", "Green", "Blue", "White"))
-            ttk.Checkbutton(cell, text=name, variable=var).pack(side="left")
-            self.cc_colors[name] = var
-        start_button(1, self.start_color_cycle)
+        start_button(1, self.start_color_step)
 
         cell = row(2, "Dimmer Fade", "0→Full→0 を繰り返す")
         self.df_period = field(cell, "周期[s]", "4.0")
@@ -78,7 +72,7 @@ class PatternsTab(ttk.Frame):
         if self.target_var.get() == "all":
             fixtures = list(self.app.fixtures)
         else:
-            fixtures = self.app.fixtures_tab.selected_fixtures()
+            fixtures = self.app.selected_fixtures()
         if require_attr:
             fixtures = [
                 f for f in fixtures
@@ -106,14 +100,9 @@ class PatternsTab(ttk.Frame):
         self._start(lambda: FixtureChase(
             self._fixtures(), parse_float(self.fc_interval.get(), "間隔", 0.05, 60)))
 
-    def start_color_cycle(self):
-        def build():
-            colors = [n for n, v in self.cc_colors.items() if v.get()]
-            if not colors:
-                raise ValueError("色を1つ以上選んでください。")
-            return ColorCycle(self._fixtures(), colors,
-                              parse_float(self.cc_interval.get(), "間隔", 0.05, 60))
-        self._start(build)
+    def start_color_step(self):
+        self._start(lambda: ColorStep(
+            self._fixtures(), parse_float(self.cc_interval.get(), "間隔", 0.05, 60)))
 
     def start_dimmer_fade(self):
         self._start(lambda: DimmerFade(

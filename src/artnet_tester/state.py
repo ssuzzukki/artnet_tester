@@ -54,7 +54,7 @@ def parse_state_data(data):
         where = f"fixtures[{i}]"
         if not isinstance(raw, dict):
             raise ValueError(f"{where} must be an object.")
-        _check_keys(raw, {"name", "type", "universe", "address"}, where)
+        _check_keys(raw, {"name", "type", "universe", "address", "x", "y"}, where)
         type_id = raw.get("type")
         if not isinstance(type_id, str) or type_id not in library:
             raise ValueError(f"{where}.type: unknown fixture type {type_id!r}.")
@@ -67,6 +67,12 @@ def parse_state_data(data):
             universe=validate_int_range(raw.get("universe", 0), f"{where}.universe", 0, MAX_UNIVERSE),
             address=validate_int_range(raw.get("address", 1), f"{where}.address", 1, DMX_CHANNELS),
         )
+        for axis in ("x", "y"):
+            if axis in raw:
+                value = raw[axis]
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    raise ValueError(f"{where}.{axis} must be a number.")
+                setattr(fixture, axis, float(value))
         try:
             fixture.validate()
         except ValueError as exc:
@@ -121,6 +127,7 @@ def build_state_data(state):
                 "type": f.fixture_type.type_id,
                 "universe": f.universe,
                 "address": f.address,
+                **({"x": round(f.x, 1), "y": round(f.y, 1)} if f.x is not None and f.y is not None else {}),
             }
             for f in state.fixtures
         ],
