@@ -16,6 +16,13 @@ artnet_sender をベースに, 1chずつではなく **灯体単位** で操作�
 ## 起動
 ` uv run artnet_tester `
 
+## exe 化 (Windows)
+PyInstaller で単体の実行ファイル `dist\artnet_tester.exe` を作れます (Python が入っていない PC でも動きます).
+```
+powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1
+```
+PyInstaller は `build` 依存グループとして自動で入ります. 詳しくは [docs/USAGE.md](docs/USAGE.md#exe-版) を参照してください.
+
 ## テスト
 ` uv run python -m unittest discover -s tests `
 

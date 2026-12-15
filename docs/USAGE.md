@@ -27,7 +27,25 @@ artnet_tester の全機能の使い方をまとめたドキュメントです. �
 ```
 uv run artnet_tester
 ```
+または exe 版 `artnet_tester.exe` をダブルクリック (→ 下記).
 Python 3.12 以上と tkinter (Python 標準) だけで動きます. 外部ライブラリは不要です.
+
+### exe 版
+Python が入っていない Windows PC では, exe 版を使えます.
+
+**作り方** (開発用 PC, リポジトリのルートで):
+```
+powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1
+```
+- `uv` で PyInstaller (`build` 依存グループ) を入れてから, 単体の `dist\artnet_tester.exe` (約 12MB) を作ります.
+- 中間ファイルは `build\` に出ます. `build\` と `dist\` は git の管理外です.
+
+**使い方**:
+- `artnet_tester.exe` を好きな場所にコピーしてダブルクリックで起動します. インストールは不要です.
+- 起動に数秒かかります (毎回, 一時フォルダに展開してから起動するため).
+- Windows Defender ファイアウォールの確認が出た場合は, 使うネットワーク (プライベート等) で許可してください. 送信できないときは, セキュリティソフトが UDP 6454 の送信を止めていないかも確認してください.
+- 署名のない exe のため, SmartScreen の警告が出ることがあります (「詳細情報」→「実行」).
+- コンソール画面は出ません. 設定は `Export JSON` で保存してください (exe は設定を自動保存しません).
 
 ### 画面構成
 ```
