@@ -23,7 +23,7 @@ artnet_sender をベースに, 1chずつではなく **灯体単位** で操作�
 | `Output` | チェックを外すと送信を一時停止します (値は保持) |
 | `BLACKOUT` | 実行中のパターンを止め, 全Universeの全チャンネルを 0 にします |
 | `Import JSON` / `Export JSON` | 状態の読み込み/書き出し (後述) |
-| `■ Stop Pattern` | 実行中のパターンを停止し, 開始前の値に戻します (`Esc` キーでも可) |
+| `■ Stop` / `Keep` (下部バー) | パターン実行中だけ表示. `Stop` は開始前の値に戻して停止 (`Esc` キーでも可), `Keep` は今の値を残して停止 |
 
 送信は 40Hz で, 値が一度でも設定された (または灯体がパッチされた) Universe をすべて送ります. ArtDMX の Sequence 番号は Universe ごとに 1〜255 で循環します.
 
@@ -33,7 +33,7 @@ artnet_sender をベースに, 1chずつではなく **灯体単位** で操作�
 - `Count` に 2 以上を入れると連続したアドレスでまとめて追加します (`Address Step` 空欄ならフットプリント分ずつずらす).
 - 名前を空欄にすると `型名 番号` が自動で付きます.
 - アドレスが他の灯体と重なる場合は確認が出ます. 重複している灯体は一覧で赤字になります.
-- ダブルクリック または `Edit` で編集, `Delete` キー または `Delete` でパッチから削除 (送信中の値は残ります).
+- ダブルクリックで編集, `Delete` キーでパッチから削除 (送信中の値は残ります). 右クリックメニューからも操作できます.
 
 ### 灯体タイプ
 組み込みタイプ: Generic Dimmer / RGB / RGBW / Dimmer RGB / Dimmer RGBW / RGBWAUV / Moving Head.
@@ -46,16 +46,16 @@ Pan/16, Tilt/16, Dimmer, Shutter, Color Wheel, Gobo
 `Dimmer, R, G, B, W, A, UV, WW, CW, C, M, Y, Pan, Tilt, Strobe, Zoom, Focus, Gobo, ...` といった名前は属性として認識され, Highlight や色ボタン, パターンで使われます.
 
 ### GDTF インポート
-`Import GDTF` で `.gdtf` ファイルを選ぶと, ファイル内の **DMXモードごとに** 1つの灯体タイプとして登録されます (`メーカー 型名 / モード名`).
+`GDTF...` で `.gdtf` ファイルを選ぶと, ファイル内の **DMXモードごとに** 1つの灯体タイプとして登録されます (`メーカー 型名 / モード名`).
 - 16/24/32bit チャンネル, デフォルト値 (InitialFunction / ChannelFunction の Default), Highlight 値に対応
-- ChannelFunction / ChannelSet は各チャンネルの `Presets` メニューになります (例: Shutter の Open / Strobe Fast)
+- ChannelFunction / ChannelSet は各チャンネルのメニュー (★) からプリセットとして選べます (例: Shutter の Open / Strobe Fast)
 - GeometryReference (ピクセルバー等のマルチセル) は展開されます
 - DMX Break 2 以降のチャンネルは未対応のためスキップされ, 警告が表示されます
 
 ### 灯体の操作
 一覧で灯体を選ぶと, 右側にそのタイプの全チャンネルのフェーダが表示されます.
 - 複数選択 (Ctrl/Shift+クリック, Ctrl+A) すると, **同じチャンネルを持つ灯体すべてに同じ値** が送られます.
-- フェーダはドラッグ, マウスホイール, 下の入力欄で操作. `0` / `D`(デフォルト) / `F`(最大) ボタンもあります.
+- フェーダはドラッグ, マウスホイール, 下の入力欄で操作. 入力欄横の ▼ (プリセットがあれば ★) で 0 / Default / Full / プリセットを選べます.
 - 16bit チャンネルは 0〜65535 で操作し, 粗/細の2chに分けて送信されます.
 
 上部のボタンは選択中の灯体に対して働きます.
@@ -65,14 +65,14 @@ Pan/16, Tilt/16, Dimmer, Shutter, Color Wheel, Gobo
 | `Full` / `Off` | 明るさだけを最大/0 にする (Dimmer が無い灯体は RGB 等を明るさとして扱う) |
 | `Home` | 全チャンネルをデフォルト値にする |
 | `Zero` | 全チャンネルを 0 にする |
-| 色ボタン | RGB / W / A / UV / CMY を持つ灯体を指定色にする. `Dimmer Full` がオンなら Dimmer も最大にする |
+| 色ボタン (R G B W C M Y A UV) | RGB / W / A / UV / CMY を持つ灯体を指定色にする. Dimmer がある灯体は Dimmer も最大にする |
 
 ## Monitor タブ
 指定した Universe の 512ch をグリッド表示します. 値が大きいほど緑が明るくなり, セル上端の色帯はパッチされた灯体を表します. マウスを乗せると灯体名・チャンネル名が表示されます.
 - クリック/ドラッグで選択, Shift+クリックで範囲追加, Ctrl+クリックで個別に追加/解除
 - 入力欄に値を入れて `Set` (または Enter), `Full` / `Zero` で選択チャンネルに反映
 - ホイールで ±1 (Shift+ホイールで ±10), ダブルクリックで 0 ⇔ 255 切替
-- `Universe Full` / `Universe Zero` で Universe 全体を 255 / 0 に
+- `All Full` / `All Zero` で Universe 全体を 255 / 0 に
 
 ## Patterns タブ
 | パターン | 内容 |
@@ -84,7 +84,7 @@ Pan/16, Tilt/16, Dimmer, Shutter, Color Wheel, Gobo
 | Channel Chase | 指定範囲の DMX チャンネルを1chずつ点灯. 未知の機器のチャンネル割り当て調査に |
 
 Fixture 系パターンの対象は「選択中の灯体」か「全灯体」から選べます.
-パターン開始時の出力を記憶しておき, `Stop (元に戻す)` で開始前の状態に戻します. `Stop (値を保持)` やフェーダ・モニタの手動操作では, その時点の値を残して停止します. 同時に実行できるパターンは1つです.
+パターン開始時の出力を記憶しておき, 下部バーの `Stop` で開始前の状態に戻します. `Keep` やフェーダ・モニタの手動操作では, その時点の値を残して停止します. 同時に実行できるパターンは1つです.
 
 ## 設定ファイル (JSON) の記述規則
 文字コードは **UTF-8**. 未知のキーはタイポ防止のためエラーになります. 数値は整数のみ有効です.

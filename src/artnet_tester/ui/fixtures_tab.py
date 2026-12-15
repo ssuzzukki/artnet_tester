@@ -31,46 +31,44 @@ class ChannelControl:
 
         addrs = primary.addresses(channel)
         addr_text = f"{addrs[0]}" if len(addrs) == 1 else f"{addrs[0]}-{addrs[-1]}"
-        ttk.Label(self.frame, text=channel.name, width=11, anchor="center",
-                  font=("", 9, "bold")).pack()
-        sub = channel.attribute if channel.attribute != channel.name else ""
         if channel.resolution > 1:
-            sub = (sub + " " if sub else "") + f"{channel.resolution * 8}bit"
-        ttk.Label(self.frame, text=sub or " ", foreground="gray", font=("", 8)).pack()
-        ttk.Label(self.frame, text=f"@{addr_text}", foreground="gray", font=("", 8)).pack()
+            addr_text += f"  {channel.resolution * 8}bit"
+        ttk.Label(self.frame, text=channel.name, width=10, anchor="center",
+                  font=("", 9, "bold")).pack()
+        ttk.Label(self.frame, text=addr_text, foreground="gray", font=("", 8)).pack()
 
         self.scale = tk.Scale(
             self.frame, from_=channel.max_value, to=0, orient="vertical",
-            length=220, showvalue=False, command=self._scale_moved,
+            length=240, showvalue=False, command=self._scale_moved,
         )
         self.scale.pack(pady=4)
         self.scale.bind("<ButtonPress-1>", lambda _: self._set_drag(True))
         self.scale.bind("<ButtonRelease-1>", lambda _: self._set_drag(False))
         self.scale.bind("<MouseWheel>", self._wheel)
 
+        row = ttk.Frame(self.frame)
+        row.pack()
         self.value_var = tk.StringVar()
-        self.entry = ttk.Entry(self.frame, width=7, justify="center", textvariable=self.value_var)
-        self.entry.pack()
+        self.entry = ttk.Entry(row, width=6, justify="center", textvariable=self.value_var)
+        self.entry.pack(side="left")
         self.entry.bind("<Return>", self._entry_committed)
         self.entry.bind("<FocusOut>", self._entry_committed)
-        self.percent_var = tk.StringVar()
-        ttk.Label(self.frame, textvariable=self.percent_var, foreground="gray",
-                  font=("", 8)).pack()
 
-        row = ttk.Frame(self.frame)
-        row.pack(pady=(2, 0))
-        ttk.Button(row, text="0", width=3, command=lambda: self.set(0)).pack(side="left")
-        ttk.Button(row, text="D", width=3, command=lambda: self.set(channel.default)).pack(side="left")
-        ttk.Button(row, text="F", width=3, command=lambda: self.set(channel.max_value)).pack(side="left")
-
+        # 0 / Default / Full and GDTF presets live in one small menu.
+        menu_button = ttk.Menubutton(row, text="★" if channel.presets else "", width=1 if channel.presets else 0)
+        menu = tk.Menu(menu_button, tearoff=False)
+        menu.add_command(label="0", command=lambda: self.set(0))
+        menu.add_command(label=f"Default ({channel.default})",
+                         command=lambda: self.set(channel.default))
+        menu.add_command(label=f"Full ({channel.max_value})",
+                         command=lambda: self.set(channel.max_value))
         if channel.presets:
-            menu_button = ttk.Menubutton(self.frame, text="Presets", width=9)
-            menu = tk.Menu(menu_button, tearoff=False)
+            menu.add_separator()
             for label, value in channel.presets:
                 menu.add_command(label=f"{value:>5}  {label}",
                                  command=lambda v=value: self.set(v))
-            menu_button["menu"] = menu
-            menu_button.pack(pady=(2, 0))
+        menu_button["menu"] = menu
+        menu_button.pack(side="left", padx=(2, 0))
 
         self.refresh(force=True)
 
@@ -114,7 +112,6 @@ class ChannelControl:
         if force or self.frame.focus_get() is not self.entry:
             if self.value_var.get() != str(value):
                 self.value_var.set(str(value))
-        self.percent_var.set(f"{value * 100 / self.channel.max_value:.0f}%")
 
 
 class FixturesTab(ttk.Frame):
@@ -134,21 +131,18 @@ class FixturesTab(ttk.Frame):
         buttons = ttk.Frame(left)
         buttons.pack(fill="x")
         ttk.Button(buttons, text="+ Add", command=app.add_fixtures).pack(side="left")
-        ttk.Button(buttons, text="Edit", command=app.edit_fixture).pack(side="left", padx=2)
-        ttk.Button(buttons, text="Delete", command=app.delete_fixtures).pack(side="left")
-        ttk.Button(buttons, text="Import GDTF", command=app.import_gdtf).pack(side="left", padx=(8, 2))
+        ttk.Button(buttons, text="GDTF...", command=app.import_gdtf).pack(side="left", padx=2)
         ttk.Button(buttons, text="New Type", command=app.new_type).pack(side="left")
 
-        columns = ("name", "type", "universe", "address")
+        columns = ("name", "type", "address")
         self.tree = ttk.Treeview(left, columns=columns, show="headings", selectmode="extended")
         for col, text, width, anchor in (
-            ("name", "Name", 130, "w"),
-            ("type", "Type", 170, "w"),
-            ("universe", "U", 40, "center"),
-            ("address", "Address", 80, "center"),
+            ("name", "Name", 120, "w"),
+            ("type", "Type", 160, "w"),
+            ("address", "U.Addr", 80, "center"),
         ):
             self.tree.heading(col, text=text)
-            self.tree.column(col, width=width, anchor=anchor, stretch=(col in ("name", "type")))
+            self.tree.column(col, width=width, anchor=anchor, stretch=(col != "address"))
         self.tree.tag_configure("conflict", foreground="red")
         ybar = ttk.Scrollbar(left, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=ybar.set)
@@ -159,8 +153,12 @@ class FixturesTab(ttk.Frame):
         self.tree.bind("<Delete>", lambda _: app.delete_fixtures())
         self.tree.bind("<Control-a>", self._select_all)
 
-        ttk.Label(left, text="Ctrl/Shift+クリックで複数選択 → まとめて操作",
-                  foreground="gray").pack(anchor="w")
+        self.context_menu = tk.Menu(self.tree, tearoff=False)
+        self.context_menu.add_command(label="Edit...", command=app.edit_fixture)
+        self.context_menu.add_command(label="Delete", command=app.delete_fixtures)
+        self.context_menu.add_separator()
+        self.context_menu.add_command(label="Select All", command=self._select_all)
+        self.tree.bind("<Button-3>", self._show_context_menu)
 
         # ----- right: quick actions + channel controls -----
         right = ttk.Frame(paned, padding=4)
@@ -170,27 +168,32 @@ class FixturesTab(ttk.Frame):
         ttk.Label(right, textvariable=self.title_var, font=("", 10, "bold")).pack(anchor="w")
 
         quick = ttk.Frame(right)
-        quick.pack(fill="x", pady=(4, 2))
-        ttk.Button(quick, text="Highlight", command=self.highlight).pack(side="left")
-        ttk.Button(quick, text="Full", command=lambda: self.intensity(1.0)).pack(side="left", padx=2)
-        ttk.Button(quick, text="Off", command=lambda: self.intensity(0.0)).pack(side="left")
-        ttk.Button(quick, text="Home", command=self.home).pack(side="left", padx=2)
-        ttk.Button(quick, text="Zero", command=self.zero).pack(side="left")
-
-        colors = ttk.Frame(right)
-        colors.pack(fill="x", pady=(2, 4))
-        ttk.Label(colors, text="Color:").pack(side="left")
-        for name in COLORS:
+        quick.pack(fill="x", pady=4)
+        for text, command in (
+            ("Highlight", self.highlight),
+            ("Full", lambda: self.intensity(1.0)),
+            ("Off", lambda: self.intensity(0.0)),
+            ("Home", self.home),
+            ("Zero", self.zero),
+        ):
+            ttk.Button(quick, text=text, width=9, command=command).pack(side="left", padx=(0, 2))
+        ttk.Separator(quick, orient="vertical").pack(side="left", fill="y", padx=8)
+        for name, short in zip(COLORS, ("R", "G", "B", "W", "C", "M", "Y", "A", "UV")):
             tk.Button(
-                colors, text=name, width=7, bg=COLOR_SWATCH[name],
+                quick, text=short, width=3, relief="flat", bg=COLOR_SWATCH[name],
+                activebackground=COLOR_SWATCH[name],
                 fg="white" if name in ("Blue", "UV", "Red", "Magenta") else "black",
                 command=lambda n=name: self.color(n),
             ).pack(side="left", padx=1)
-        self.color_dimmer_var = tk.BooleanVar(value=True)
-        ttk.Checkbutton(colors, text="Dimmer Full", variable=self.color_dimmer_var).pack(side="left", padx=6)
 
         self.scroll = HScrollFrame(right)
         self.scroll.pack(fill="both", expand=True)
+
+    def _show_context_menu(self, event):
+        row = self.tree.identify_row(event.y)
+        if row and row not in self.tree.selection():
+            self.tree.selection_set(row)
+        self.context_menu.tk_popup(event.x_root, event.y_root)
 
     # ----- patch list -----
 
@@ -210,8 +213,7 @@ class FixturesTab(ttk.Frame):
                 values=(
                     fixture.name,
                     fixture.fixture_type.type_id,
-                    fixture.universe,
-                    f"{fixture.address}-{fixture.end_address}",
+                    f"{fixture.universe}.{fixture.address}-{fixture.end_address}",
                 ),
                 tags=("conflict",) if fixture in conflicts else (),
             )
@@ -246,15 +248,9 @@ class FixturesTab(ttk.Frame):
 
         primary = fixtures[0]
         if len(fixtures) == 1:
-            self.title_var.set(
-                f"{primary.name}  —  {primary.fixture_type.type_id}  "
-                f"(U{primary.universe} {primary.address}-{primary.end_address})"
-            )
+            self.title_var.set(f"{primary.name}  —  {primary.fixture_type.type_id}")
         else:
-            self.title_var.set(
-                f"{len(fixtures)} fixtures  —  表示: {primary.name} の型 / "
-                f"同じチャンネルを持つ灯体すべてに反映"
-            )
+            self.title_var.set(f"{len(fixtures)} fixtures を同時操作  —  {primary.fixture_type.type_id}")
 
         for channel in primary.fixture_type.channels:
             targets = []
@@ -300,7 +296,7 @@ class FixturesTab(ttk.Frame):
     def color(self, name):
         def build(fixture_type):
             values = color_values(fixture_type, name)
-            if self.color_dimmer_var.get() and has_intensity(fixture_type):
+            if has_intensity(fixture_type):
                 values.update(intensity_values(fixture_type, 1.0))
             return values
         self._apply(build)

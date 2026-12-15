@@ -14,7 +14,7 @@ class PatternsTab(ttk.Frame):
         super().__init__(parent, padding=8)
         self.app = app
 
-        target = ttk.LabelFrame(self, text="対象 (Fixture系パターン)", padding=6)
+        target = ttk.LabelFrame(self, text="対象", padding=6)
         target.pack(fill="x")
         self.target_var = tk.StringVar(value="selected")
         ttk.Radiobutton(target, text="選択中の灯体", value="selected",
@@ -41,11 +41,11 @@ class PatternsTab(ttk.Frame):
         def start_button(r, command):
             ttk.Button(grid, text="▶ Start", command=command).grid(row=r, column=2, padx=4)
 
-        cell = row(0, "Fixture Chase", "1台ずつ Highlight、他は消灯 (パッチ/結線の確認)")
+        cell = row(0, "Fixture Chase", "1台ずつ点灯")
         self.fc_interval = field(cell, "間隔[s]", "1.0")
         start_button(0, self.start_fixture_chase)
 
-        cell = row(1, "Color Cycle", "選んだ色を順番に表示 (LED各色の確認)")
+        cell = row(1, "Color Cycle", "色を順番に表示")
         self.cc_interval = field(cell, "間隔[s]", "1.0")
         self.cc_colors = {}
         for name in COLORS:
@@ -54,16 +54,16 @@ class PatternsTab(ttk.Frame):
             self.cc_colors[name] = var
         start_button(1, self.start_color_cycle)
 
-        cell = row(2, "Dimmer Fade", "0→Full→0 を繰り返す (調光カーブ/ちらつき確認)")
+        cell = row(2, "Dimmer Fade", "0→Full→0 を繰り返す")
         self.df_period = field(cell, "周期[s]", "4.0")
         start_button(2, self.start_dimmer_fade)
 
-        cell = row(3, "Pan/Tilt Sweep", "中心から Pan/Tilt を揺らす (可動範囲/モーター確認)")
+        cell = row(3, "Pan/Tilt Sweep", "Pan/Tilt を揺らす")
         self.pt_period = field(cell, "周期[s]", "8.0")
         self.pt_amount = field(cell, "振幅[%]", "50")
         start_button(3, self.start_pan_tilt)
 
-        cell = row(4, "Channel Chase", "DMXチャンネルを1chずつ点灯 (未知の機器の割当調査)")
+        cell = row(4, "Channel Chase", "DMX を1chずつ点灯")
         self.ch_universe = field(cell, "U", "0", 5)
         self.ch_from = field(cell, "From", "1", 5)
         self.ch_to = field(cell, "To", "512", 5)
@@ -71,18 +71,6 @@ class PatternsTab(ttk.Frame):
         self.ch_interval = field(cell, "間隔[s]", "0.5", 5)
         start_button(4, self.start_channel_chase)
 
-        stop_row = ttk.Frame(self)
-        stop_row.pack(fill="x", pady=(8, 0))
-        ttk.Button(stop_row, text="■ Stop (元に戻す)",
-                   command=lambda: app.stop_pattern(restore=True)).pack(side="left")
-        ttk.Button(stop_row, text="■ Stop (値を保持)",
-                   command=lambda: app.stop_pattern(restore=False)).pack(side="left", padx=4)
-        ttk.Label(
-            self,
-            text="パターン開始時の出力を記憶し、「元に戻す」で停止すると開始前の状態に復元します。\n"
-                 "パターン実行中にフェーダやモニタを手動操作すると、値を保持したまま停止します。",
-            foreground="gray", justify="left",
-        ).pack(anchor="w", pady=(8, 0))
 
     # ----- helpers -----
 

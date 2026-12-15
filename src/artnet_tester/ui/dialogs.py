@@ -22,7 +22,7 @@ class _Dialog(tk.Toplevel):
 
     def _buttons(self, ok_text="OK"):
         row = ttk.Frame(self.body)
-        row.grid(column=0, columnspan=3, pady=(10, 0), sticky="e")
+        row.grid(column=0, columnspan=4, pady=(10, 0), sticky="e")
         ttk.Button(row, text="Cancel", command=self.destroy).pack(side="right")
         ttk.Button(row, text=ok_text, command=self._ok).pack(side="right", padx=4)
         self.bind("<Return>", lambda _: self._ok())
@@ -60,33 +60,44 @@ class PatchDialog(_Dialog):
         self.step_var = tk.StringVar(value="")
 
         b = self.body
+        b.columnconfigure(1, weight=1)
+
         ttk.Label(b, text="Type").grid(row=0, column=0, sticky="w")
         self.type_combo = ttk.Combobox(
-            b, textvariable=self.type_var, values=displays, state="readonly", width=48
+            b, textvariable=self.type_var, values=displays, state="readonly", width=46
         )
-        self.type_combo.grid(row=0, column=1, columnspan=2, sticky="we", pady=2)
+        self.type_combo.grid(row=0, column=1, columnspan=3, sticky="we", pady=2)
         self.type_combo.bind("<<ComboboxSelected>>", self._type_changed)
 
         ttk.Label(b, text="Name").grid(row=1, column=0, sticky="w")
-        ttk.Entry(b, textvariable=self.name_var, width=30).grid(row=1, column=1, sticky="w", pady=2)
-        if not fixture:
-            ttk.Label(b, text="(空欄なら型名+番号)", foreground="gray").grid(row=1, column=2, sticky="w")
+        ttk.Entry(b, textvariable=self.name_var).grid(
+            row=1, column=1, columnspan=3, sticky="we", pady=2)
 
         ttk.Label(b, text="Universe").grid(row=2, column=0, sticky="w")
         ttk.Entry(b, textvariable=self.universe_var, width=8).grid(row=2, column=1, sticky="w", pady=2)
-        ttk.Label(b, text="Start Address").grid(row=3, column=0, sticky="w")
-        ttk.Entry(b, textvariable=self.address_var, width=8).grid(row=3, column=1, sticky="w", pady=2)
+        ttk.Label(b, text="Address").grid(row=2, column=2, sticky="e", padx=(8, 4))
+        ttk.Entry(b, textvariable=self.address_var, width=8).grid(row=2, column=3, sticky="w", pady=2)
 
         if not fixture:
-            ttk.Label(b, text="Count").grid(row=4, column=0, sticky="w")
-            ttk.Entry(b, textvariable=self.count_var, width=8).grid(row=4, column=1, sticky="w", pady=2)
-            ttk.Label(b, text="Address Step").grid(row=5, column=0, sticky="w")
-            ttk.Entry(b, textvariable=self.step_var, width=8).grid(row=5, column=1, sticky="w", pady=2)
-            ttk.Label(b, text="(空欄ならフットプリント)", foreground="gray").grid(row=5, column=2, sticky="w")
+            ttk.Label(b, text="Count").grid(row=3, column=0, sticky="w")
+            ttk.Entry(b, textvariable=self.count_var, width=8).grid(row=3, column=1, sticky="w", pady=2)
+            ttk.Label(b, text="Step").grid(row=3, column=2, sticky="e", padx=(8, 4))
+            ttk.Entry(b, textvariable=self.step_var, width=8).grid(row=3, column=3, sticky="w", pady=2)
 
+        # Channel list: fixed height with a scrollbar so large GDTF modes
+        # never push the buttons off screen.
         self.info_var = tk.StringVar()
-        ttk.Label(b, textvariable=self.info_var, foreground="gray", wraplength=420,
-                  justify="left").grid(row=6, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        ttk.Label(b, textvariable=self.info_var).grid(
+            row=4, column=0, columnspan=4, sticky="w", pady=(8, 2))
+        list_frame = ttk.Frame(b)
+        list_frame.grid(row=5, column=0, columnspan=4, sticky="nsew")
+        self.channel_list = tk.Listbox(list_frame, height=8, activestyle="none",
+                                       font=("Consolas", 9))
+        bar = ttk.Scrollbar(list_frame, orient="vertical", command=self.channel_list.yview)
+        self.channel_list.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        self.channel_list.pack(side="left", fill="both", expand=True)
+
         self._type_changed()
         self._buttons("Save" if fixture else "Add")
 
@@ -96,9 +107,13 @@ class PatchDialog(_Dialog):
 
     def _type_changed(self, _=None):
         t = self._selected_type()
-        names = ", ".join(c.name + (f"({c.resolution * 8}bit)" if c.resolution > 1 else "")
-                          for c in t.channels)
-        self.info_var.set(f"{t.footprint}ch: {names}")
+        hint = "" if self.fixture else "   (Name 空欄で自動命名 / Step 空欄でフットプリント分)"
+        self.info_var.set(f"{t.footprint}ch, {len(t.channels)} parameters{hint}")
+        self.channel_list.delete(0, "end")
+        for c in t.channels:
+            offsets = c.offsets[0] if c.resolution == 1 else f"{c.offsets[0]}-{c.offsets[-1]}"
+            bits = f" {c.resolution * 8}bit" if c.resolution > 1 else ""
+            self.channel_list.insert("end", f"{offsets:>7}  {c.name}{bits}")
 
     def _ok(self):
         try:

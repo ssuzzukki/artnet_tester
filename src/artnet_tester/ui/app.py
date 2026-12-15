@@ -53,16 +53,19 @@ class App:
         ttk.Button(top, text="Export JSON", command=self.export_json).pack(side="right")
         ttk.Button(top, text="Import JSON", command=self.import_json).pack(side="right", padx=4)
 
-        status = ttk.Frame(self.root, padding=(8, 0))
-        status.pack(fill="x")
+        status = ttk.Frame(self.root, padding=(8, 0, 8, 4))
+        status.pack(side="bottom", fill="x")
         self.status_var = tk.StringVar()
         self.status_label = ttk.Label(status, textvariable=self.status_var, anchor="w")
         self.status_label.pack(side="left", fill="x", expand=True)
         self.pattern_var = tk.StringVar()
         ttk.Label(status, textvariable=self.pattern_var, foreground="#1565c0").pack(side="left")
-        self.stop_button = ttk.Button(status, text="■ Stop Pattern",
-                                      command=lambda: self.stop_pattern(restore=True))
-        self.stop_button.pack(side="left", padx=4)
+        # Shown only while a pattern runs.
+        self.pattern_buttons = ttk.Frame(status)
+        ttk.Button(self.pattern_buttons, text="■ Stop",
+                   command=lambda: self.stop_pattern(restore=True)).pack(side="left")
+        ttk.Button(self.pattern_buttons, text="Keep",
+                   command=lambda: self.stop_pattern(restore=False)).pack(side="left", padx=(2, 0))
 
         self.notebook = ttk.Notebook(self.root)
         self.notebook.pack(fill="both", expand=True, padx=6, pady=6)
@@ -94,18 +97,20 @@ class App:
             self.status_var.set(error)
             self.status_label.configure(foreground="red")
         elif not enabled:
-            self.status_var.set(f"Output OFF  (target {target_ip}:{ArtNetSender.PORT})")
+            self.status_var.set(f"Output OFF  ({target_ip})")
             self.status_label.configure(foreground="#b26a00")
         else:
             universes = self.sender.active_universes()
             u_text = ", ".join(map(str, universes[:8])) + ("…" if len(universes) > 8 else "")
             self.status_var.set(
-                f"Sending to {target_ip}:{ArtNetSender.PORT}  |  Universe: {u_text or '-'}"
-                f"  |  Fixtures: {len(self.fixtures)}"
+                f"→ {target_ip}   Universe {u_text or '-'}   {len(self.fixtures)} fixtures"
             )
             self.status_label.configure(foreground="")
         self.pattern_var.set(self.engine.status() if self.engine.running else "")
-        self.stop_button.state(["!disabled"] if self.engine.running else ["disabled"])
+        if self.engine.running and not self.pattern_buttons.winfo_manager():
+            self.pattern_buttons.pack(side="left", padx=(6, 0))
+        elif not self.engine.running and self.pattern_buttons.winfo_manager():
+            self.pattern_buttons.pack_forget()
 
     def refresh_all(self, select=None):
         for fixture in self.fixtures:

@@ -45,11 +45,11 @@ class MonitorTab(ttk.Frame):
         ttk.Button(top, text="Full", width=5, command=lambda: self.set_selected(255)).pack(side="left", padx=2)
         ttk.Button(top, text="Zero", width=5, command=lambda: self.set_selected(0)).pack(side="left")
         ttk.Separator(top, orient="vertical").pack(side="left", fill="y", padx=8)
-        ttk.Button(top, text="Universe Full", command=lambda: self.fill(255)).pack(side="left")
-        ttk.Button(top, text="Universe Zero", command=lambda: self.fill(0)).pack(side="left", padx=2)
+        ttk.Button(top, text="All Full", command=lambda: self.fill(255)).pack(side="left")
+        ttk.Button(top, text="All Zero", command=lambda: self.fill(0)).pack(side="left", padx=2)
 
         self.info_var = tk.StringVar(
-            value="クリック/ドラッグで選択 (Shift で範囲追加, Ctrl で個別追加)、ホイールで値を増減"
+            value="ドラッグで選択 / ホイールで増減 / ダブルクリックで 0⇔255"
         )
         ttk.Label(self, textvariable=self.info_var, padding=(6, 0)).pack(fill="x")
 
